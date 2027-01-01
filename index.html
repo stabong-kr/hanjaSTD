@@ -44,16 +44,16 @@
       background: #b45309; border-color: #f59e0b; color: #fef3c7;
       cursor: not-allowed; opacity: 0.92;
     }
-      /*배지들을 (날짜, 일일, 주간, 월간) 오른쪽 끝으로 정렬하고 flex-wrap을 허용하여 줄바꿈 가능하게 함*/
+
     .stats-group { margin-left: auto; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-      /*날자 일 주 월 실적 공통 디자인 굴림 보통 */
-   .stat-pill {
+
+    .stat-pill {
       padding: 8px 11px; border-radius: 8px; font-size: 14px; font-weight: 400;
       font-family: "Gulim", "굴림", "Dotum", "돋움", sans-serif;
       white-space: nowrap; border: 1px solid #334155; background: #1e293b; color: #e2e8f0;
       font-variant-numeric: tabular-nums;
     }
-      /*날자 일 주 월 실적 각각 색상 다르게 지정*/
+
     .stat-pill.date { background: #0f172a; border-color: #475569; color: #cbd5e1; }
     .stat-pill.daily { background: #14532d; border-color: #22c55e; color: #86efac; }
     .stat-pill.weekly { background: #1e3a8a; border-color: #3b82f6; color: #bfdbfe; }
@@ -661,19 +661,26 @@
     loadDataset('hjword_all', true);
   </script>
 
-  <div id="historyModal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,.55); z-index:9999; align-items:center; justify-content:center;">
-    <div style="width:min(560px,92vw); max-height:80vh; background:#fff; color:#0f172a; border-radius:10px; padding:20px; display:flex; flex-direction:column; gap:12px; font-family:'Gulim','굴림',sans-serif;">
+  <div id="historyModal" style="display:none; position:fixed; inset:0; background:rgba(2,6,23,.72); z-index:9999; align-items:center; justify-content:center;">
+    <div style="width:min(620px,92vw); max-height:80vh; background:#1e293b; color:#f8fafc; border:1px solid #334155; border-radius:14px; padding:20px; display:flex; flex-direction:column; gap:12px; font-family:'Malgun Gothic','Apple SD Gothic Neo','Noto Sans CJK KR',sans-serif;">
       <div style="display:flex; justify-content:space-between; align-items:center;">
-        <strong style="font-size:16px;">일자별 학습량</strong>
-        <button id="btnCloseHistory" type="button" style="background:#e2e8f0; color:#0f172a; border-color:#cbd5e1;">닫기</button>
+        <strong id="historyTitle" style="font-size:16px; font-weight:600; color:#f8fafc;">과거 학습 실적 (일간)</strong>
+        <button id="btnCloseHistory" type="button" class="secondary">닫기</button>
       </div>
-      <div style="overflow:auto; border:1px solid #d0d7de; border-radius:6px;">
-        <table style="width:100%; border-collapse:collapse; font-size:13px;">
+
+      <div style="display:flex; gap:6px;">
+        <button type="button" data-history-tab="daily" class="history-tab" style="flex:1; padding:7px 0; border-radius:8px; font-size:13px;">일간</button>
+        <button type="button" data-history-tab="weekly" class="history-tab" style="flex:1; padding:7px 0; border-radius:8px; font-size:13px;">주간</button>
+        <button type="button" data-history-tab="monthly" class="history-tab" style="flex:1; padding:7px 0; border-radius:8px; font-size:13px;">월간</button>
+      </div>
+
+      <div style="overflow:auto; border:1px solid #334155; border-radius:8px; background:#0f172a;">
+        <table style="width:100%; border-collapse:collapse; font-size:13px; font-family:'Gulim','굴림','Dotum','돋움',sans-serif; font-variant-numeric:tabular-nums;">
           <thead>
-            <tr style="background:#f6f8fa; position:sticky; top:0;">
-              <th style="padding:8px 10px; border-bottom:1px solid #d0d7de; text-align:left;">날짜</th>
-              <th style="padding:8px 10px; border-bottom:1px solid #d0d7de; text-align:right;">학습량</th>
-              <th style="padding:8px 10px; border-bottom:1px solid #d0d7de; text-align:right;">누적</th>
+            <tr style="background:#0b1220; position:sticky; top:0; color:#cbd5e1;">
+              <th id="historyColLabel" style="padding:9px 12px; border-bottom:1px solid #334155; text-align:left; font-weight:500;">날짜</th>
+              <th style="padding:9px 12px; border-bottom:1px solid #334155; text-align:right; font-weight:500;">학습량</th>
+              <th style="padding:9px 12px; border-bottom:1px solid #334155; text-align:right; font-weight:500;">누적</th>
             </tr>
           </thead>
           <tbody id="historyBody"></tbody>
@@ -683,6 +690,8 @@
   </div>
 
   <script>
+    let currentHistoryTab = 'daily';
+
     function loadJson(key, fallback) {
       try {
         const raw = localStorage.getItem(key);
@@ -713,27 +722,108 @@
       return [...map.entries()].sort((a, b) => a[0].localeCompare(b[0]));
     }
 
-    function openHistoryModal() {
-      const rows = collectDailyCounts();
-      const tbody = document.getElementById('historyBody');
+    function getIsoWeekInfo(dateStr) {
+      const [y, m, d] = dateStr.split('-').map(Number);
+      const dt = new Date(y, m - 1, d);
+      const day = (dt.getDay() + 6) % 7;
+
+      const monday = new Date(y, m - 1, d - day);
+      const sunday = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + 6);
+
+      const thursday = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + 3);
+      const weekYear = thursday.getFullYear();
+
+      const jan4 = new Date(weekYear, 0, 4);
+      const jan4Day = (jan4.getDay() + 6) % 7;
+      const week1Monday = new Date(weekYear, 0, 4 - jan4Day);
+
+      const weekNo = Math.floor((monday - week1Monday) / (7 * 86400000)) + 1;
+      const fmt = (obj) => `${String(obj.getMonth() + 1).padStart(2, '0')}/${String(obj.getDate()).padStart(2, '0')}`;
+
+      return {
+        key: `${weekYear}-W${String(weekNo).padStart(2, '0')}`,
+        label: `${weekYear}년 ${weekNo}째 주`,
+        sub: `${fmt(monday)}~${fmt(sunday)}`
+      };
+    }
+
+    function aggregateHistory(dailyRows, mode) {
+      if (mode === 'daily') {
+        return dailyRows.map(([date, count]) => ({ label: date, sub: '', count }));
+      }
+
+      const grouped = new Map();
+      for (const [date, count] of dailyRows) {
+        let key, label, sub = '';
+        if (mode === 'weekly') {
+          const info = getIsoWeekInfo(date);
+          key = info.key;
+          label = info.label;
+          sub = info.sub;
+        } else {
+          key = date.slice(0, 7);
+          const [y, m] = key.split('-');
+          label = `${y}년 ${Number(m)}월`;
+        }
+        const prev = grouped.get(key) || { label, sub, count: 0 };
+        prev.count += count;
+        grouped.set(key, prev);
+      }
+
+      return [...grouped.entries()]
+        .sort((a, b) => a[0].localeCompare(b[0]))
+        .map(([, v]) => v);
+    }
+
+    function renderHistoryModal(mode = currentHistoryTab) {
+      currentHistoryTab = mode;
+
+      document.querySelectorAll('.history-tab').forEach((btn) => {
+        const isActive = btn.dataset.historyTab === mode;
+        btn.style.background = isActive ? '#0f766e' : '#0b1220';
+        btn.style.color = isActive ? '#f8fafc' : '#cbd5e1';
+        btn.style.borderColor = isActive ? '#14b8a6' : '#334155';
+      });
+
+      const meta = {
+        daily: { title: '과거 학습 실적 (일간)', col: '날짜', empty: '저장된 일자별 실적이 없습니다.' },
+        weekly: { title: '과거 학습 실적 (주간)', col: '연도 / 주차', empty: '저장된 주간 실적이 없습니다.' },
+        monthly: { title: '과거 학습 실적 (월간)', col: '연월', empty: '저장된 월간 실적이 없습니다.' }
+      }[mode];
+
+      document.getElementById('historyTitle').textContent = meta.title;
+      document.getElementById('historyColLabel').textContent = meta.col;
+
+      const dailyRows = collectDailyCounts();
+      const rows = aggregateHistory(dailyRows, mode);
       let running = 0;
-      const withTotal = rows.map(([date, count]) => {
-        running += count;
-        return { date, count, running };
+      const withTotal = rows.map(r => {
+        running += r.count;
+        return { ...r, running };
       }).reverse();
 
+      const tbody = document.getElementById('historyBody');
       tbody.innerHTML = withTotal.length
         ? withTotal.map(r => `
             <tr>
-              <td style="padding:7px 10px; border-bottom:1px solid #eef2f6;">${r.date}</td>
-              <td style="padding:7px 10px; border-bottom:1px solid #eef2f6; text-align:right;">${r.count}</td>
-              <td style="padding:7px 10px; border-bottom:1px solid #eef2f6; text-align:right;">${r.running}</td>
+              <td style="padding:8px 12px; border-bottom:1px solid #1e293b; color:#f8fafc;">
+                ${r.label}${r.sub ? ` <span style="color:#94a3b8; font-size:11px;">(${r.sub})</span>` : ''}
+              </td>
+              <td style="padding:8px 12px; border-bottom:1px solid #1e293b; text-align:right; color:#86efac;">${r.count}</td>
+              <td style="padding:8px 12px; border-bottom:1px solid #1e293b; text-align:right; color:#cbd5e1;">${r.running}</td>
             </tr>
           `).join('')
-        : '<tr><td colspan="3" style="padding:14px; text-align:center; color:#57606a;">저장된 일자별 실적이 없습니다.</td></tr>';
+        : `<tr><td colspan="3" style="padding:16px; text-align:center; color:#94a3b8;">${meta.empty}</td></tr>`;
+    }
 
+    function openHistoryModal() {
+      renderHistoryModal(currentHistoryTab);
       document.getElementById('historyModal').style.display = 'flex';
     }
+
+    document.querySelectorAll('.history-tab').forEach((btn) => {
+      btn.addEventListener('click', () => renderHistoryModal(btn.dataset.historyTab));
+    });
 
     document.getElementById('btnHistory').addEventListener('click', openHistoryModal);
     document.getElementById('btnCloseHistory').addEventListener('click', () => {
